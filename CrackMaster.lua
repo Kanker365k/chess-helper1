@@ -1223,3 +1223,6 @@ task.spawn(function()
         task.wait(CFG.POLL)
     end
 end)
+
+
+--credits --matk4t on discord, dm for errors
