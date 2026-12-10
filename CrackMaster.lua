@@ -725,4 +725,341 @@ function GUI:_select(parent, key, labelText, options)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 30)
     btn.Position = UDim2.fromOffset(0, 20)
-    btn.BackgroundColor3 =
+    btn.BackgroundColor3 = UI.bg
+ btn.TextColor3 = UI.text
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 12
+    btn.Text = tostring(settings[key] or "")
+    btn.Parent = row
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    local s = Instance.new("UIStroke"); s.Color = UI.border; s.Parent = btn
+
+    local menu = self:_frame(self.gui, {
+        Size = UDim2.new(0, btn.AbsoluteSize.X, 0, #options * 26),
+        Visible = false, ZIndex = 20,
+    })
+    local i = 0
+    for _, opt in ipairs(options) do
+        local ob = Instance.new("TextButton")
+        ob.Size = UDim2.new(1, 0, 0, 26)
+        ob.Position = UDim2.fromOffset(0, i * 26)
+        ob.BackgroundTransparency = 1
+        ob.TextXAlignment = Enum.TextXAlignment.Left
+        ob.PaddingLeft = UDim.new(0, 8)
+        ob.Font = Enum.Font.Gotham
+        ob.TextSize = 12
+        ob.TextColor3 = UI.text
+        ob.Text = tostring(opt)
+        ob.Parent = menu
+        i = i + 1
+        ob.MouseButton1Click:Connect(function()
+            settings[key] = opt
+            btn.Text = tostring(opt)
+            menu.Visible = false
+            saveKey(key)
+            self:onChange(key, opt)
+        end)
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        if menu.Visible then menu.Visible = false; return end
+        local p = btn.AbsolutePosition
+        menu.Position = UDim2.fromOffset(p.X, p.Y + btn.AbsoluteSize.Y + 2)
+        menu.Size = UDim2.new(0, btn.AbsoluteSize.X, 0, #options * 26)
+        menu.Visible = true
+    end)
+    return row
+end
+
+function GUI:_slider(parent, key, labelText, min, max, step)
+    local row = self:_frame(parent, { Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1 })
+    row.UIStroke.Transparency = 1
+    local lbl = self:_label(row, labelText .. ": " .. tostring(settings[key]), 12, UI.muted)
+    lbl.Size = UDim2.new(1, 0, 0, 16)
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, 0, 0, 4)
+    bar.Position = UDim2.fromOffset(0, 28)
+    bar.BackgroundColor3 = UI.muted
+    bar.Parent = row
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = bar
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.fromScale((settings[key] - min) / (max - min), 1)
+    fill.BackgroundColor3 = UI.accent
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(12, 12)
+    knob.Position = UDim2.new(fill.Size.X.Scale, -6, 0.5, -6)
+    knob.BackgroundColor3 = UI.text
+    knob.Parent = bar
+    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
+
+    local dragging = false
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+        end
+    end)
+    bar.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    RunService.RenderStepped:Connect(function()
+        if not dragging then return end
+        local mx = UserInputService:GetMouseLocation().X
+        local p = math.clamp((mx - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local v = min + math.floor(p * (max - min) / step + 0.5) * step
+        v = math.clamp(v, min, max)
+        settings[key] = v
+        lbl.Text = labelText .. ": " .. tostring(v)
+        fill.Size = UDim2.fromScale((v - min) / (max - min), 1)
+        knob.Position = UDim2.new(fill.Size.X.Scale, -6, 0.5, -6)
+        self:onChange(key, v)
+    end)
+    local conn = nil
+    return row, function() if conn then conn:Disconnect() end end
+end
+
+function GUI:build()
+    local panel = self:_frame(self.gui, {
+        Size = UDim2.fromOffset(320, 520),
+        Position = UDim2.new(1, -20, 0, 20),
+        AnchorPoint = Vector2.new(1, 0),
+    })
+    self.panel = panel
+
+    local title = self:_frame(panel, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
+    title.UIStroke.Transparency = 1
+    local t = self:_label(title, "\u{265F} ChessHelper", 16)
+    t.Size = UDim2.new(1, -60, 1, 0)
+    t.Position = UDim2.fromOffset(12, 0)
+    t.Font = Enum.Font.GothamBold
+    local close = Instance.new("TextButton")
+    close.Size = UDim2.fromOffset(28, 28)
+    close.Position = UDim2.new(1, -34, 0, 6)
+    close.BackgroundColor3 = UI.card
+    close.Text = "-"
+    close.TextColor3 = UI.text
+    close.Font = Enum.Font.GothamBold
+    close.TextSize = 16
+    close.Parent = title
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 6); cc.Parent = close
+    close.MouseButton1Click:Connect(function() self:setCollapsed(not self.collapsed) end)
+
+    local tabs = self:_frame(panel, { Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 44), BackgroundTransparency = 1 })
+    tabs.UIStroke.Transparency = 1
+    local tabList = { "engine", "human", "visuals", "settings" }
+    self.tabButtons = {}
+    for i, name in ipairs(tabList) do
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0.25, -2, 1, 0)
+        b.Position = UDim2.new((i - 1) * 0.25, 0, 0, 0)
+        b.BackgroundColor3 = i == 1 and UI.accent or UI.card
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 11
+        b.TextColor3 = UI.text
+        b.Text = name:gsub("^%l", string.upper)
+        b.Parent = tabs
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = b
+        b.MouseButton1Click:Connect(function()
+            self.tab = name
+            for k, other in pairs(self.tabButtons) do
+                other.BackgroundColor3 = (k == name) and UI.accent or UI.card
+            end
+            self:render()
+        end)
+        self.tabButtons[name] = b
+    end
+
+    self.content = self:_frame(panel, {
+        Size = UDim2.new(1, -20, 1, -140),
+        Position = UDim2.fromOffset(10, 82),
+        BackgroundTransparency = 1,
+    })
+    self.content.UIStroke.Transparency = 1
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.fromScale(1, 1)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 4
+    scroll.CanvasSize = UDim2.new()
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.Parent = self.content
+
+    self.status = self:_frame(panel, {
+        Size = UDim2.new(1, -20, 0, 28),
+        Position = UDim2.new(0, 10, 1, -34),
+    })
+    self.statusLbl = self:_label(self.status, "Ready", 11, UI.muted)
+    self.statusLbl.Size = UDim2.new(1, -8, 1, 0)
+    self.statusLbl.Position = UDim2.fromOffset(8, 0)
+
+    self:render()
+end
+
+function GUI:setCollapsed(v)
+    self.collapsed = v
+    TweenService:Create(self.panel, TweenInfo.new(0.2),
+        { Size = v and UDim2.fromOffset(320, 40) or UDim2.fromOffset(320, 520) }):Play()
+    self.content.Visible = not v
+    self.status.Visible = not v
+end
+
+function GUI:render()
+    local scroll = self.content:FindFirstChildOfClass("ScrollingFrame")
+    if not scroll then return end
+    for _, c in ipairs(scroll:GetChildren()) do
+        if not c:IsA("UIStroke") then c:Destroy() end
+    end
+    local y = 0
+    local function add(child)
+        child.Position = UDim2.fromOffset(0, y)
+        child.Parent = scroll
+        y = y + child.Size.Y.Offset + 6
+    end
+
+    if self.tab == "engine" then
+        add(self:_select(scroll, "engineMode", "Engine", { "cloud", "local", "book" }))
+        add(self:_slider(scroll, "depth", "Depth", 8, 24, 1))
+        add(self:_toggle(scroll, "autoRun", "Auto-run"))
+        add(self:_toggle(scroll, "autoMove", "Auto-move"))
+        add(self:_toggle(scroll, "PONDER", "Ponder"))
+        add(self:_toggle(scroll, "openingBook", "Opening book"))
+    elseif self.tab == "human" then
+        add(self:_toggle(scroll, "humanMode", "Human-like"))
+        add(self:_select(scroll, "humanPreset", "Preset",
+            { "beginner","novice","casual","intermediate","club","expert","master","hikaru","gm","stealth" }))
+    elseif self.tab == "visuals" then
+        add(self:_select(scroll, "visualType", "Arrow type", { "arrow", "outline", "nativeArrow" }))
+        add(self:_toggle(scroll, "showEvalBar", "Eval bar"))
+        add(self:_toggle(scroll, "showPVArrows", "PV chain"))
+        add(self:_toggle(scroll, "moveGrading", "Grade moves"))
+        add(self:_slider(scroll, "pvDepth", "PV depth", 1, 5, 1))
+    elseif self.tab == "settings" then
+        add(self:_toggle(scroll, "silentMode", "Silent mode"))
+        add(self:_toggle(scroll, "streamerMode", "Streamer mode"))
+    end
+end
+
+function GUI:setStatus(text, color)
+    if self.statusLbl then
+        self.statusLbl.Text = text
+        self.statusLbl.TextColor3 = color or UI.muted
+    end
+end
+
+function GUI:onChange(key, val)
+    if key == "autoRun" and not val then Cancel:request() end
+    if key == "PONDER" then CFG.PONDER = val end
+    if key == "depth" then CFG.DEPTH = val end
+end
+
+--============================================================
+-- BOOTSTRAP
+--============================================================
+task.spawn(function()
+    local mod = findModule("ReviewEngine")
+    if not mod then return warn("[ChessHelper] ReviewEngine not found") end
+    local ok, REmod = pcall(require, mod)
+    if not ok then return warn("[ChessHelper] ReviewEngine failed: " .. tostring(REmod)) end
+    RE = REmod
+
+    local bm = findModule("OpeningBook")
+    if bm then
+        local okb, bmod = pcall(require, bm)
+        book = okb and bmod or nil
+    end
+
+    local api = Players.LocalPlayer:WaitForChild("PlayerGui")
+        :WaitForChild("Board2DApi", 60)
+    if not api then return warn("[ChessHelper] Board2DApi not found") end
+    Helper.api = api
+
+    local gui = GUI.new()
+
+    RE.newGame()
+    local key, lastPly
+
+    while Helper.alive do
+        local okLoop, err = pcall(function()
+            local s = api:Invoke("state")
+            if not (s and s.board and s.status == "playing") then
+                key = nil
+                gui:setStatus("Waiting for game...", UI.muted)
+                return draw(nil, nil, Players.LocalPlayer)
+            end
+            if not settings.autoRun then
+                gui:setStatus("Auto-run off", UI.muted)
+                return
+            end
+
+            local ply = s.ply or 0
+            if lastPly and ply < lastPly then
+                RE.newGame()
+                Ponder:clear()
+            end
+            lastPly = ply
+
+            local k = s.id .. ":" .. ply
+            if k == key then return end
+            draw(nil, s, Players.LocalPlayer)
+            cur = s
+
+            local hit = Ponder:tryHit(s, api)
+            if hit then
+                show(hit)
+                key = k
+                gui:setStatus("Ponder hit", UI.accent)
+                return
+            end
+
+            gui:setStatus("Analysing...", UI.accent)
+            local done, res = pcall(analyse, s, show, true)
+            if not done then
+                if type(res) ~= "table" or not res.stale then
+                    warn("[ChessHelper] analyse: " .. tostring(res))
+                    gui:setStatus("Error: " .. tostring(res), Color3.fromRGB(248, 81, 73))
+                end
+            else
+                gui:setStatus("Ready", UI.muted)
+            end
+            if done or (type(res) == "table" and not res.stale) then key = k end
+
+            if settings.moveGrading and done and res and res[1] then
+                Grader:grade(s, res[1], function(label, loss)
+                    gui:setStatus("Last move: " .. label .. " (" .. tostring(math.floor(loss)) .. "cp)", UI.text)
+                end)
+            end
+
+            if done and CFG.PONDER and s.turn ~= s.color and res and res[1] then
+                local a = res[1]
+                local guess = { board = after(s.board, a.f, a.t, a.p), turn = -s.turn }
+                Ponder:set(guess)
+                local ok2, e2 = pcall(analyse, {
+                    board = guess.board,
+                    turn  = guess.turn,
+                    color = s.color,
+                    ply   = ply + 1,
+                    last  = { from = a.f, to = a.t },
+                }, function(l) guess.out = l end, false)
+                if ok2 then
+                    guess.done = true
+                elseif type(e2) ~= "table" or not e2.stale then
+                    warn("[ChessHelper] ponder: " .. tostring(e2))
+                    Ponder:clear()
+                end
+            end
+        end)
+
+        if not okLoop then
+            if type(err) ~= "table" or not err.stale then
+                warn("[ChessHelper] loop: " .. tostring(err))
+            end
+        end
+        task.wait(CFG.POLL)
+    end
+end)
