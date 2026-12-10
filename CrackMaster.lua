@@ -630,99 +630,12 @@ local function analyse(tgt, emit, real)
     return out, pv
 end
 
---============================================================
--- GUI  (Roblox port of the Tampermonkey panel layout)
---============================================================
-local UI = {
-    bg     = Color3.fromRGB(15, 19, 24),
-    card   = Color3.fromRGB(22, 27, 34),
-    border = Color3.fromRGB(48, 54, 61),
-    text   = Color3.fromRGB(240, 246, 252),
-    muted  = Color3.fromRGB(139, 148, 158),
-    accent = Color3.fromRGB(46, 160, 67),
-}
-
-local GUI = {}
-GUI.__index = GUI
-
-function GUI.new()
-    local self = setmetatable({}, GUI)
-    self.tab = "engine"
-    self.collapsed = false
-    local lp = Players.LocalPlayer
-    local pg = lp:WaitForChild("PlayerGui")
-    self.gui = Instance.new("ScreenGui")
-    self.gui.Name = "ChessHelperUI"
-    self.gui.ResetOnSpawn = false
-    self.gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    self.gui.DisplayOrder = 999
-    self.gui.Parent = pg
-    self:build()
-    return self
-end
-
-function GUI:_frame(parent, props)
-    local f = Instance.new("Frame")
-    f.BackgroundColor3 = UI.card
-    f.BorderSizePixel = 0
-    f.Parent = parent
-    for k, v in pairs(props or {}) do f[k] = v end
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = f
-    local s = Instance.new("UIStroke"); s.Color = UI.border; s.Thickness = 1; s.Parent = f
-    return f
-end
-
-function GUI:_label(parent, text, size, color)
-    local l = Instance.new("TextLabel")
-    l.BackgroundTransparency = 1
-    l.Size = UDim2.fromScale(1, 0)
-    l.AutomaticSize = Enum.AutomaticSize.Y
-    l.Font = Enum.Font.Gotham
-    l.TextSize = size or 13
-    l.TextColor3 = color or UI.text
-    l.TextXAlignment = Enum.TextXAlignment.Left
-    l.Text = text
-    l.Parent = parent
-    return l
-end
-
-function GUI:_toggle(parent, key, labelText)
-    local row = self:_frame(parent, { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1 })
-    row.UIStroke.Transparency = 1
-    local lbl = self:_label(row, labelText)
-    lbl.Size = UDim2.new(1, -50, 1, 0)
-    lbl.Position = UDim2.fromOffset(0, 0)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.fromOffset(40, 22)
-    btn.Position = UDim2.new(1, -40, 0.5, -11)
-    btn.BackgroundColor3 = settings[key] and UI.accent or UI.muted
-    btn.Text = ""
-    btn.Parent = row
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = btn
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.fromOffset(16, 16)
-    knob.Position = UDim2.fromOffset(settings[key] and 21 or 3, 3)
-    knob.BackgroundColor3 = Color3.new(1, 1, 1)
-    knob.Parent = btn
-    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
-    btn.MouseButton1Click:Connect(function()
-        settings[key] = not settings[key]
-        TweenService:Create(btn, TweenInfo.new(0.15),
-            { BackgroundColor3 = settings[key] and UI.accent or UI.muted }):Play()
-        TweenService:Create(knob, TweenInfo.new(0.15),
-            { Position = UDim2.fromOffset(settings[key] and 21 or 3, 3) }):Play()
-        saveKey(key)
-        self:onChange(key, settings[key])
-    end)
-    return row
-end
-
-
 function GUI:_select(parent, key, labelText, options)
-    local row = self:_frame(parent, { Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1 })
+    local row = self:_frame(parent, { Size = UDim2.new(1, -8, 0, 52), BackgroundTransparency = 1 })
     row.UIStroke.Transparency = 1
     local lbl = self:_label(row, labelText, 12, UI.muted)
     lbl.Size = UDim2.new(1, 0, 0, 16)
+    
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 30)
     btn.Position = UDim2.fromOffset(0, 20)
@@ -737,7 +650,7 @@ function GUI:_select(parent, key, labelText, options)
 
     local menu = self:_frame(self.gui, {
         Size = UDim2.new(0, btn.AbsoluteSize.X, 0, #options * 26),
-        Visible = false, ZIndex = 20,
+        Visible = false, ZIndex = 50,
     })
     local i = 0
     for _, opt in ipairs(options) do
@@ -773,22 +686,25 @@ function GUI:_select(parent, key, labelText, options)
 end
 
 function GUI:_slider(parent, key, labelText, min, max, step)
-    local row = self:_frame(parent, { Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1 })
+    local row = self:_frame(parent, { Size = UDim2.new(1, -8, 0, 46), BackgroundTransparency = 1 })
     row.UIStroke.Transparency = 1
     local lbl = self:_label(row, labelText .. ": " .. tostring(settings[key]), 12, UI.muted)
     lbl.Size = UDim2.new(1, 0, 0, 16)
+    
     local bar = Instance.new("Frame")
     bar.Size = UDim2.new(1, 0, 0, 4)
     bar.Position = UDim2.fromOffset(0, 28)
     bar.BackgroundColor3 = UI.muted
     bar.Parent = row
     local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = bar
+    
     local fill = Instance.new("Frame")
     fill.Size = UDim2.fromScale((settings[key] - min) / (max - min), 1)
     fill.BackgroundColor3 = UI.accent
     fill.BorderSizePixel = 0
     fill.Parent = bar
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+    
     local knob = Instance.new("Frame")
     knob.Size = UDim2.fromOffset(12, 12)
     knob.Position = UDim2.new(fill.Size.X.Scale, -6, 0.5, -6)
@@ -832,12 +748,14 @@ function GUI:build()
     })
     self.panel = panel
 
-    local title = self:_frame(panel, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
-    title.UIStroke.Transparency = 1
-    local t = self:_label(title, "\u{265F} ChessHelper", 16)
+    -- Title Bar
+    self.title = self:_frame(panel, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
+    self.title.UIStroke.Transparency = 1
+    local t = self:_label(self.title, "♟ ChessHelper", 16)
     t.Size = UDim2.new(1, -60, 1, 0)
     t.Position = UDim2.fromOffset(12, 0)
     t.Font = Enum.Font.GothamBold
+    
     local close = Instance.new("TextButton")
     close.Size = UDim2.fromOffset(28, 28)
     close.Position = UDim2.new(1, -34, 0, 6)
@@ -846,12 +764,13 @@ function GUI:build()
     close.TextColor3 = UI.text
     close.Font = Enum.Font.GothamBold
     close.TextSize = 16
-    close.Parent = title
+    close.Parent = self.title
     local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 6); cc.Parent = close
     close.MouseButton1Click:Connect(function() self:setCollapsed(not self.collapsed) end)
 
-    local tabs = self:_frame(panel, { Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 44), BackgroundTransparency = 1 })
-    tabs.UIStroke.Transparency = 1
+    -- Tabs
+    self.tabs = self:_frame(panel, { Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 44), BackgroundTransparency = 1 })
+    self.tabs.UIStroke.Transparency = 1
     local tabList = { "engine", "human", "visuals", "settings" }
     self.tabButtons = {}
     for i, name in ipairs(tabList) do
@@ -863,7 +782,7 @@ function GUI:build()
         b.TextSize = 11
         b.TextColor3 = UI.text
         b.Text = name:gsub("^%l", string.upper)
-        b.Parent = tabs
+        b.Parent = self.tabs
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = b
         b.MouseButton1Click:Connect(function()
             self.tab = name
@@ -875,22 +794,29 @@ function GUI:build()
         self.tabButtons[name] = b
     end
 
+    -- Scroll Content Area
     self.content = self:_frame(panel, {
         Size = UDim2.new(1, -20, 1, -140),
         Position = UDim2.fromOffset(10, 82),
         BackgroundTransparency = 1,
     })
     self.content.UIStroke.Transparency = 1
-    local scroll = Instance.new("ScrollingFrame")
-    scroll.Name = "Scroll"
-    scroll.Size = UDim2.fromScale(1, 1)
-    scroll.BackgroundTransparency = 1
-    scroll.BorderSizePixel = 0
-    scroll.ScrollBarThickness = 4
-    scroll.CanvasSize = UDim2.new()
-    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    scroll.Parent = self.content
+    
+    self.scroll = Instance.new("ScrollingFrame")
+    self.scroll.Size = UDim2.fromScale(1, 1)
+    self.scroll.BackgroundTransparency = 1
+    self.scroll.BorderSizePixel = 0
+    self.scroll.ScrollBarThickness = 4
+    self.scroll.CanvasSize = UDim2.new()
+    self.scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    self.scroll.Parent = self.content
+    
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = self.scroll
 
+    -- Status Bar
     self.status = self:_frame(panel, {
         Size = UDim2.new(1, -20, 0, 28),
         Position = UDim2.new(0, 10, 1, -34),
@@ -907,42 +833,41 @@ function GUI:setCollapsed(v)
     TweenService:Create(self.panel, TweenInfo.new(0.2),
         { Size = v and UDim2.fromOffset(320, 40) or UDim2.fromOffset(320, 520) }):Play()
     self.content.Visible = not v
+    self.tabs.Visible = not v
     self.status.Visible = not v
 end
 
 function GUI:render()
-    local scroll = self.content:FindFirstChild("Scroll")
-    if not scroll then return end
-    for _, c in ipairs(scroll:GetChildren()) do
-        if not c:IsA("UIStroke") then c:Destroy() end
+    -- Clear existing items
+    for _, c in ipairs(self.scroll:GetChildren()) do
+        if not c:IsA("UIListLayout") then c:Destroy() end
     end
-    local y = 0
+    
     local function add(child)
-        child.Position = UDim2.fromOffset(0, y)
-        child.Parent = scroll
-        y = y + child.Size.Y.Offset + 6
+        child.LayoutOrder = #self.scroll:GetChildren()
+        child.Parent = self.scroll
     end
 
     if self.tab == "engine" then
-        add(self:_select(scroll, "engineMode", "Engine", { "cloud", "local", "book" }))
-        add(self:_slider(scroll, "depth", "Depth", 8, 24, 1))
-        add(self:_toggle(scroll, "autoRun", "Auto-run"))
-        add(self:_toggle(scroll, "autoMove", "Auto-move"))
-        add(self:_toggle(scroll, "PONDER", "Ponder"))
-        add(self:_toggle(scroll, "openingBook", "Opening book"))
+        add(self:_select(self.scroll, "engineMode", "Engine", { "cloud", "local", "book" }))
+        add(self:_slider(self.scroll, "depth", "Depth", 8, 24, 1))
+        add(self:_toggle(self.scroll, "autoRun", "Auto-run"))
+        add(self:_toggle(self.scroll, "autoMove", "Auto-move"))
+        add(self:_toggle(self.scroll, "PONDER", "Ponder"))
+        add(self:_toggle(self.scroll, "openingBook", "Opening book"))
     elseif self.tab == "human" then
-        add(self:_toggle(scroll, "humanMode", "Human-like"))
-        add(self:_select(scroll, "humanPreset", "Preset",
+        add(self:_toggle(self.scroll, "humanMode", "Human-like"))
+        add(self:_select(self.scroll, "humanPreset", "Preset",
             { "beginner","novice","casual","intermediate","club","expert","master","hikaru","gm","stealth" }))
     elseif self.tab == "visuals" then
-        add(self:_select(scroll, "visualType", "Arrow type", { "arrow", "outline", "nativeArrow" }))
-        add(self:_toggle(scroll, "showEvalBar", "Eval bar"))
-        add(self:_toggle(scroll, "showPVArrows", "PV chain"))
-        add(self:_toggle(scroll, "moveGrading", "Grade moves"))
-        add(self:_slider(scroll, "pvDepth", "PV depth", 1, 5, 1))
+        add(self:_select(self.scroll, "visualType", "Arrow type", { "arrow", "outline", "nativeArrow" }))
+        add(self:_toggle(self.scroll, "showEvalBar", "Eval bar"))
+        add(self:_toggle(self.scroll, "showPVArrows", "PV chain"))
+        add(self:_toggle(self.scroll, "moveGrading", "Grade moves"))
+        add(self:_slider(self.scroll, "pvDepth", "PV depth", 1, 5, 1))
     elseif self.tab == "settings" then
-        add(self:_toggle(scroll, "silentMode", "Silent mode"))
-        add(self:_toggle(scroll, "streamerMode", "Streamer mode"))
+        add(self:_toggle(self.scroll, "silentMode", "Silent mode"))
+        add(self:_toggle(self.scroll, "streamerMode", "Streamer mode"))
     end
 end
 
