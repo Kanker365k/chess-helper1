@@ -717,6 +717,7 @@ function GUI:_toggle(parent, key, labelText)
     return row
 end
 
+
 function GUI:_select(parent, key, labelText, options)
     local row = self:_frame(parent, { Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1 })
     row.UIStroke.Transparency = 1
@@ -726,7 +727,7 @@ function GUI:_select(parent, key, labelText, options)
     btn.Size = UDim2.new(1, 0, 0, 30)
     btn.Position = UDim2.fromOffset(0, 20)
     btn.BackgroundColor3 = UI.bg
- btn.TextColor3 = UI.text
+    btn.TextColor3 = UI.text
     btn.Font = Enum.Font.GothamMedium
     btn.TextSize = 12
     btn.Text = tostring(settings[key] or "")
@@ -820,8 +821,7 @@ function GUI:_slider(parent, key, labelText, min, max, step)
         knob.Position = UDim2.new(fill.Size.X.Scale, -6, 0.5, -6)
         self:onChange(key, v)
     end)
-    local conn = nil
-    return row, function() if conn then conn:Disconnect() end end
+    return row
 end
 
 function GUI:build()
@@ -882,6 +882,7 @@ function GUI:build()
     })
     self.content.UIStroke.Transparency = 1
     local scroll = Instance.new("ScrollingFrame")
+    scroll.Name = "Scroll"
     scroll.Size = UDim2.fromScale(1, 1)
     scroll.BackgroundTransparency = 1
     scroll.BorderSizePixel = 0
@@ -910,7 +911,7 @@ function GUI:setCollapsed(v)
 end
 
 function GUI:render()
-    local scroll = self.content:FindFirstChildOfClass("ScrollingFrame")
+    local scroll = self.content:FindFirstChild("Scroll")
     if not scroll then return end
     for _, c in ipairs(scroll:GetChildren()) do
         if not c:IsA("UIStroke") then c:Destroy() end
