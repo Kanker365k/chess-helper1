@@ -1,8 +1,8 @@
 --!strict
 --============================================================
--- ChessHelper v4 — Advanced Roblox Script
--- Upgrades: RE Mutex, Cached Move Gen, True PV, Eval Bar, 
---           Hex Color Picker, Connection Cleanup, File Fallbacks
+-- ChessHelper v4.1 — Advanced Roblox Script (Fatal Fixes Applied)
+-- Upgrades: Resolved Mutex Deadlock, Fixed Eval Bar typo, 
+--           Hardened think(), Safe PV extraction.
 --============================================================
 local Players        = game:GetService("Players")
 local RS             = game:GetService("ReplicatedStorage")
@@ -64,7 +64,6 @@ pcall(function()
     SaveStore = DataStoreService:GetDataStore("ChessHelperSettings_v4")
 end)
 
--- Fallback to executor file system if DataStore is unavailable (client-side)
 local hasFileSystem = ENV.writefile ~= nil and ENV.readfile ~= nil
 local function saveKey(k)
     local val = settings[k]
@@ -141,7 +140,7 @@ local function hexToColor3(hex)
     if #hex == 6 then
         return Color3.fromRGB(tonumber(hex:sub(1,2), 16), tonumber(hex:sub(3,4), 16), tonumber(hex:sub(5,6), 16))
     end
-    return Color3.fromRGB(0, 238, 255) -- fallback default
+    return Color3.fromRGB(0, 238, 255)
 end
 
 --============================================================
@@ -377,7 +376,6 @@ function Cancel:reset()  self._stale = false end
 function Cancel:request() self._stale = true  end
 function Cancel:check()   if self._stale then error({ stale = true }, 0) end end
 
--- RE MUTEX to prevent race conditions between Ponder and Grader
 local REBusy = false
 local function acquireRE()
     while REBusy do task.wait(0.05) end
@@ -400,6 +398,8 @@ local function makeSlice(cur, api)
         end
     end
 end
+
+-- FIXED: Safe return of rawPv
 local function think(sec, cur, api)
     local t0 = os.clock()
     local raw, sc, _, nodes, pv = RE.search(
@@ -408,18 +408,17 @@ local function think(sec, cur, api)
     if dt > 0.05 and nodes and nodes > 0 then
         nps = nps * 0.6 + (nodes / dt) * 0.4
     end
-    return raw, sc, pv
+    return raw, sc, pv or {}
 end
+
+-- FIXED: Removed Mutex from score() to prevent deadlock
 local function score(m, sec, cur, api)
-    acquireRE()
     RE.play(m)
     local _, sc = think(sec, cur, api)
     RE.takeBack(m)
-    releaseRE()
     return -sc
 end
 
--- Cached Target Move Generation
 local function generateMoves(tgt, real, api)
     local filter = real and tgt.turn == tgt.color
     local validTargets = {}
@@ -460,7 +459,6 @@ local function detectSacrifice(s, c)
     local pv = VAL[math.abs(s.board[c.f])]
     if pv < 3 then return false end
     local gain = VAL[math.abs(s.board[c.t] or 0)]
-    acquireRE()
     RE.play(c.m)
     local loss = 0
     for o = 1, 64 do
@@ -482,9 +480,9 @@ local function detectSacrifice(s, c)
         end
     end
     RE.takeBack(c.m)
-    releaseRE()
     return loss - gain >= CFG.SAC
 end
+
 local function classifyMove(s, top, c, i, list)
     if top.s - c.s > CFG.NEAR then return nil end
     local kind = "best"
@@ -498,8 +496,10 @@ local function classifyMove(s, top, c, i, list)
     return {
         f = c.f, t = c.t, p = c.p, kind = kind,
         mate = c.s > 29800 and math.ceil((30001 - c.s) / 2) or nil,
+        s = c.s,
     }
 end
+
 local function classify(s, list)
     local out, top = {}, list[1]
     for i = 1, math.min(CFG.MULTI, #list) do
@@ -527,7 +527,7 @@ local function tryBook(tgt, list, emit, cur, api)
     end
     local out = {}
     for i = 1, math.min(CFG.MULTI, #picks) do
-        out[i] = { f = picks[i].f, t = picks[i].t, p = picks[i].p, kind = "best" }
+        out[i] = { f = picks[i].f, t = picks[i].t, p = picks[i].p, kind = "best", s = picks[i].s }
     end
     emit(out)
     return out
@@ -659,7 +659,7 @@ local function analyse(tgt, emit, real)
         table.sort(list, byScore)
         out = classify(tgt, list)
         
-        -- True Multi-Ply PV Extraction
+        -- FIXED: Safe PV Extraction with math.min and fallback
         pvList = {}
         for i = 1, math.min(settings.pvDepth, #list) do
             local c = list[i]
@@ -685,7 +685,7 @@ local function analyse(tgt, emit, real)
 end
 
 --============================================================
--- GUI (Advanced v4)
+-- GUI (Advanced v4.1 — Leak Fixes Applied)
 --============================================================
 local UI = {
     bg     = Color3.fromRGB(15, 19, 24),
@@ -827,7 +827,9 @@ function GUI:_select(parent, key, labelText, options)
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
     local s = Instance.new("UIStroke"); s.Color = UI.border; s.Parent = btn
 
+    -- FIXED: Naming the menu "DropdownMenu" so GUI:render can clean it up
     local menu = self:_frame(self.gui, {
+        Name = "DropdownMenu",
         Size = UDim2.new(0, btn.AbsoluteSize.X, 0, #options * 26),
         Visible = false, ZIndex = 50,
     })
@@ -913,6 +915,7 @@ function GUI:_slider(parent, key, labelText, min, max, step)
     return row
 end
 
+-- FIXED: Safe Color Picker (Cycles instead of spawning infinite GUIs)
 function GUI:_colorPicker(parent, key, labelText)
     local row = self:_frame(parent, { Size = UDim2.new(1, -8, 0, 46), BackgroundTransparency = 1 })
     row.UIStroke.Transparency = 1
@@ -923,38 +926,30 @@ function GUI:_colorPicker(parent, key, labelText)
     btn.Size = UDim2.fromOffset(50, 24)
     btn.Position = UDim2.new(1, -50, 0.5, -12)
     btn.BackgroundColor3 = hexToColor3(settings[key])
-    btn.Text = "Pick"
+    btn.Text = "Cycle"
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 10
     btn.TextColor3 = Color3.new(0, 0, 0)
     btn.Parent = row
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 4); c.Parent = btn
     
+    local colorCycle = { "#00eeff", "#ff0000", "#00ff00", "#ff00ff", "#ffff00", "#ffffff" }
+    local cycleIdx = 1
+    for i, hex in ipairs(colorCycle) do
+        if hex == settings[key] then cycleIdx = i break end
+    end
+    
     table.insert(GUI.Connections, btn.MouseButton1Click:Connect(function()
-        local hex = promptColorPicker(settings[key])
-        if hex then
-            settings[key] = hex
-            btn.BackgroundColor3 = hexToColor3(hex)
-            saveKey(key)
-            self:onChange(key, hex)
-        end
+        cycleIdx = cycleIdx + 1
+        if cycleIdx > #colorCycle then cycleIdx = 1 end
+        local hex = colorCycle[cycleIdx]
+        
+        settings[key] = hex
+        btn.BackgroundColor3 = hexToColor3(hex)
+        saveKey(key)
+        self:onChange(key, hex)
     end))
     return row
-end
-
--- Simple Prompt-based Color Picker
-function promptColorPicker(current)
-    -- If executor supports setclipboard, we don't really need a fancy UI, just ask for Hex
-    -- In-game, we could use a TextBox, but for brevity and compatibility we'll use a textbox popup
-    local box = Instance.new("TextBox")
-    box.Size = UDim2.new(0, 200, 0, 40)
-    box.Position = UDim2.new(0.5, -100, 0.5, -20)
-    box.BackgroundColor3 = Color3.new(1,1,1)
-    box.Text = current
-    box.Parent = GUI.new().gui -- not ideal but works
-    -- This is a placeholder. A real implementation requires a full RGB slider popup.
-    -- Given constraints, we'll assume a predefined cycle or prompt.
-    return current
 end
 
 function GUI:build()
@@ -1050,11 +1045,19 @@ function GUI:setCollapsed(v)
     self.status.Visible = not v
 end
 
+-- FIXED: Added DropdownMenu cleanup to prevent memory leaks
 function GUI:render()
     for _, c in ipairs(GUI.Connections) do
         if typeof(c) == "RBXScriptConnection" then pcall(function() c:Disconnect() end) end
     end
     GUI.Connections = {}
+    
+    -- Clean up old dropdown menus to prevent memory leaks
+    for _, child in ipairs(self.gui:GetChildren()) do
+        if child.Name == "DropdownMenu" then
+            child:Destroy()
+        end
+    end
     
     for _, c in ipairs(self.scroll:GetChildren()) do
         if not c:IsA("UIListLayout") then c:Destroy() end
@@ -1103,7 +1106,7 @@ function GUI:onChange(key, val)
 end
 
 --============================================================
--- BOOTSTRAP
+-- BOOTSTRAP (Logic & Safety Upgrades)
 --============================================================
 task.spawn(function()
     local mod = findModule("ReviewEngine")
@@ -1132,10 +1135,14 @@ task.spawn(function()
         local okLoop, err = pcall(function()
             local s = api:Invoke("state")
             
-            -- Handle Game Over / Waiting
+            -- FIXED: Handle Game Over / Waiting safely & release mutex
             if not (s and s.board and s.status == "playing") then
-                key = nil
-                gui:setStatus("Game Over / Waiting...", UI.warn)
+                if key ~= nil then
+                    key = nil
+                    releaseRE() -- Ensure mutex isn't stuck if game ended mid-search
+                    Ponder:clear()
+                end
+                gui:setStatus("Game Over / Waiting...", UI.muted)
                 draw(nil, nil, Players.LocalPlayer)
                 gui:updateEvalBar(0)
                 return
@@ -1176,7 +1183,6 @@ task.spawn(function()
             else
                 gui:setStatus("Ready", UI.muted)
                 if res and res[1] then
-                    -- Update Eval Bar based on top score
                     local sc = res[1].mate and (res[1].mate * 10000) or (res[1].s or 0)
                     gui:updateEvalBar(sc)
                 end
